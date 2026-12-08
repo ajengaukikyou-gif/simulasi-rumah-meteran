@@ -32,11 +32,55 @@ soundEngine.setMuted(state.muted);
 let keypadBuffer = '';
 let activeCam: CameraPresetKey = 'full';
 let activeTab: 'alat' | 'preset' = 'alat';
+let activeQuickPreset: string | null = null;
 let drawerOpen = false;
 let verdictOpen = false;
 let studioControlsVisible = true;
 let overloadTimeout: number | null = null;
 let sceneRef: HouseScene | null = null;
+
+const SESSION_UNLOCK_KEY = 'sim_vonis_unlocked';
+
+function isVonisUnlocked(): boolean {
+  if (!AFFILIATE_CONFIG.ENABLE_QUIZ_GATE) return true;
+  try {
+    return sessionStorage.getItem(SESSION_UNLOCK_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markVonisUnlocked(): void {
+  try {
+    sessionStorage.setItem(SESSION_UNLOCK_KEY, '1');
+  } catch {
+    // ignore
+  }
+}
+
+const QUICK_PRESETS: { id: string; label: string; icon: string; va: number; onIds: string[] }[] = [
+  {
+    id: 'kos_ac',
+    label: 'Kos AC',
+    icon: '🛏️',
+    va: 900,
+    onIds: ['ac_kamar1', 'kulkas', 'router', 'lampu_kamar1', 'lampu_utama'],
+  },
+  {
+    id: 'rumah_1300',
+    label: 'Rumah 1300VA',
+    icon: '🏠',
+    va: 1300,
+    onIds: ['ac_utama', 'dispenser', 'magic_com', 'kulkas', 'lampu_utama', 'router'],
+  },
+  {
+    id: 'rumah_2200',
+    label: 'Rumah 2200VA',
+    icon: '🏡',
+    va: 2200,
+    onIds: ['ac_utama', 'ac_kamar1', 'dispenser', 'magic_com', 'kulkas', 'mesin_cuci', 'tv', 'lampu_utama', 'lampu_kamar1'],
+  },
+];
 
 // Expose diagnostic info for automated Phase 3 verification
 declare global {
@@ -304,16 +348,7 @@ function handleKeypadPress(keyName: string) {
 
 function handleCalculateClick() {
   state.calcCount += 1;
-  document.getElementById('cta-hint-bar')?.remove();
   document.getElementById('btn-calc-verdict')?.classList.remove('animate-cta-pulse');
-  // Kunci kuis aktif di klik #1 jika ENABLE_QUIZ_GATE === true & belum unlocked di localStorage
-  if (AFFILIATE_CONFIG.ENABLE_QUIZ_GATE && !state.quizUnlocked) {
-    state.quizModalOpen = true;
-    savePersistedState(state);
-    renderQuizModal();
-    return;
-  }
-
   savePersistedState(state);
   verdictOpen = true;
   renderVerdictModal();
@@ -466,25 +501,26 @@ function buildMainHudHtml(): string {
         </div>
       </div>
 
-      <!-- Primary Sticky Bottom Bar -->
-      <div class="pointer-events-auto w-full max-w-2xl mx-auto p-2.5 sm:p-3 bg-gradient-to-t from-slate-950 via-slate-950/90 to-transparent">
-        ${
-          state.quizUnlocked
-            ? ''
-            : `<div id="cta-hint-bar" class="mb-2 flex justify-center">
-                <span class="px-3 py-1 rounded-full bg-slate-900/90 border border-amber-400/50 text-[11px] font-bold text-amber-200 shadow-lg backdrop-blur-md">
-                  👆 Tap barang di rumah, lalu cek tokenmu di bawah
-                </span>
-              </div>`
-        }
+      <!-- Primary Sticky Bottom Bar + 3 Preset Cepat (Langsung Terlihat di Mobile) -->
+      <div class="pointer-events-auto w-full max-w-2xl mx-auto px-2.5 pt-2 pb-2.5 sm:p-3 bg-gradient-to-t from-slate-950 via-slate-950/92 to-transparent">
+        <div id="quick-preset-bar" class="mb-2 flex items-center justify-center gap-1.5">
+          ${QUICK_PRESETS.map(
+            (qp) => `
+            <button data-qpreset="${qp.id}" class="quick-preset-btn flex-1 py-1.5 px-2 rounded-full text-[11px] font-bold border backdrop-blur-md transition truncate ${
+              activeQuickPreset === qp.id
+                ? 'bg-cyan-400 text-slate-950 border-cyan-300 shadow-lg'
+                : 'bg-slate-900/90 text-slate-200 border-slate-700/90 hover:border-amber-400/70'
+            }">${qp.icon} ${qp.label}</button>`
+          ).join('')}
+        </div>
         <div class="flex items-center gap-2">
-          <button id="btn-open-drawer" class="shrink-0 px-3.5 py-3 rounded-2xl bg-slate-900/95 border border-slate-700 text-slate-100 text-xs sm:text-sm font-bold shadow-xl hover:border-slate-500 transition">
-            🎛️ Atur Alat & Mode
+          <button id="btn-open-drawer" class="shrink-0 px-3 py-3 rounded-2xl bg-slate-900/95 border border-slate-700 text-slate-100 text-xs sm:text-sm font-bold shadow-xl hover:border-slate-500 transition">
+            🎛️ Atur Alat
           </button>
-          <button id="btn-calc-verdict" class="flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-xl active:scale-[0.98] transition ${
-            state.quizUnlocked ? '' : 'animate-cta-pulse'
+          <button id="btn-calc-verdict" class="flex-1 py-3 px-3.5 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-xl active:scale-[0.98] transition ${
+            isVonisUnlocked() ? '' : 'animate-cta-pulse'
           }">
-            ⚡ Hitung Boros Token Rp 100.000
+            ⚡ Hitung / Lihat Vonis
           </button>
         </div>
       </div>
@@ -770,6 +806,7 @@ function renderVerdictModal() {
     return;
   }
 
+  const unlocked = isVonisUnlocked();
   const v = calculateVerdict(state.va, state.acType, state.appliances);
   const badgeColor =
     v.statusBadge === 'AUTO JEGLEK'
@@ -778,90 +815,167 @@ function renderVerdictModal() {
       ? 'bg-amber-400 text-slate-950'
       : 'bg-emerald-400 text-slate-950';
 
+  // Prioritaskan slot Smart Plug / Timer (index 1) untuk CTA 1-klik unlock sesuai akun aktif (default vs istri)
+  const smartPlugSlot =
+    AFFILIATE_CONFIG.RECOMMENDATIONS.find((p) => p.id === 'smart-plug') ||
+    AFFILIATE_CONFIG.RECOMMENDATIONS[0];
+  const wattMeterSlot =
+    AFFILIATE_CONFIG.RECOMMENDATIONS.find((p) => p.id === 'watt-meter') ||
+    AFFILIATE_CONFIG.RECOMMENDATIONS[0];
+
+  const top2Solutions = [
+    {
+      ...smartPlugSlot,
+      shortCopy: 'Biar dispenser & magic com otomatis mati pas malem',
+    },
+    {
+      ...wattMeterSlot,
+      shortCopy: 'Buat cek alat mana yang diam-diam nyedot watt gede',
+    },
+  ];
+
   modal.classList.remove('hidden');
-  trackFunnelStep('funnel_4_vonis_open');
+  if (!unlocked) {
+    trackFunnelStep('funnel_3_quiz_open');
+  } else {
+    trackFunnelStep('funnel_4_vonis_open');
+  }
+
   modal.innerHTML = `
-    <div class="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-3xl bg-slate-900 border border-slate-700 shadow-2xl p-4 sm:p-5 space-y-4">
-      <div class="flex items-start justify-between gap-2">
-        <div>
-          <div class="text-xs font-extrabold uppercase tracking-wider text-amber-400">⚡ Kartu Vonis Listrik</div>
-          <div class="text-[11px] text-slate-400 mt-0.5">
-            ${v.tier.label} • ${formatRp(v.tier.tarifPerKwh)}/kWh • AC ${
+    <div class="relative w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-3xl bg-slate-900 border border-slate-700 shadow-2xl p-4 sm:p-5">
+      <!-- Konten Kartu Vonis (blur tebal saat belum unlock) -->
+      <div class="space-y-4 transition-all duration-300" style="${
+        unlocked ? '' : 'filter: blur(10px); user-select: none; pointer-events: none;'
+      }">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="text-xs font-extrabold uppercase tracking-wider text-amber-400">⚡ Kartu Vonis Listrik</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">
+              ${v.tier.label} • ${formatRp(v.tier.tarifPerKwh)}/kWh • AC ${
     state.acType === 'inverter' ? 'Inverter' : 'Non-Inverter'
   }
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${badgeColor}">${v.statusBadge}</span>
+            <button id="close-verdict" class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 font-bold">✕</button>
           </div>
         </div>
-        <div class="flex items-center gap-2">
-          <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${badgeColor}">${v.statusBadge}</span>
-          <button id="close-verdict" class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 font-bold">✕</button>
+
+        <!-- Hero Token 100rb -->
+        <div class="p-4 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 border border-amber-400/35">
+          <div class="text-xs font-semibold text-slate-300">Token Rp 100.000 (bersih Rp 90rb) habis dalam:</div>
+          <div class="text-4xl sm:text-5xl font-extrabold text-yellow-300 mt-1">
+            ${v.token100kDays >= 999 ? '∞' : v.token100kDays.toFixed(1).replace('.', ',')} <span class="text-xl text-amber-200">Hari</span>
+          </div>
+          <div class="mt-2 grid grid-cols-3 gap-2 pt-2 border-t border-slate-700/80 text-center">
+            <div>
+              <div class="text-[10px] text-slate-400">Harian</div>
+              <div class="font-mono text-xs font-bold text-slate-100">${v.dailyKwh.toFixed(2)} kWh</div>
+            </div>
+            <div>
+              <div class="text-[10px] text-slate-400">Bulanan</div>
+              <div class="font-mono text-xs font-bold text-amber-300">${formatRp(v.monthlyCostRp)}</div>
+            </div>
+            <div>
+              <div class="text-[10px] text-slate-400">Beban Aktif</div>
+              <div class="font-mono text-xs font-bold text-cyan-300">${v.totalActiveWatt} W</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tersangka Utama Boncos -->
+        ${
+          v.topCulprit
+            ? `
+          <div class="p-3.5 rounded-2xl bg-red-950/40 border border-red-500/40">
+            <div class="text-[11px] font-extrabold text-red-300 uppercase">🚨 Tersangka Utama Boncos (${v.topCulprit.percent}%)</div>
+            <div class="text-base font-extrabold text-white mt-0.5">${v.topCulprit.def.icon} ${v.topCulprit.def.name}</div>
+            <div class="text-xs text-slate-300 mt-0.5">${v.topCulprit.watt}W × ${v.topCulprit.hours} jam/hari = ${v.topCulprit.dailyKwh.toFixed(2)} kWh/hari</div>
+            <p class="text-xs italic text-amber-200 mt-1.5">"${v.topCulprit.def.roastLine}"</p>
+          </div>
+        `
+            : ''
+        }
+
+        <!-- Tombol Simpan PNG (Bersih tanpa blok affiliate) -->
+        <button id="btn-save-png" class="w-full py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm shadow-lg transition">
+          📸 Simpan Kartu Vonis (PNG) — Siap Share!
+        </button>
+
+        <!-- 2 Kartu Solusi Shopee Ringkas (di luar PNG) -->
+        <div class="pt-3 border-t border-slate-800 space-y-2">
+          <div class="text-xs font-extrabold text-slate-200">💡 Cara Biar Token Nggak Cepet Jebol:</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            ${top2Solutions
+              .map(
+                (prod) => `
+              <a href="${prod.url}" data-shopee-prod="${prod.title}" data-umami-event="shopee_click_native" target="_blank" rel="noopener noreferrer" class="shopee-rec-link block p-3 rounded-2xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 transition">
+                <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300">${prod.badge}</span>
+                <div class="text-xs font-extrabold text-slate-100 mt-1.5">${prod.title}</div>
+                <div class="text-[11px] text-slate-300 mt-0.5 leading-snug">${prod.shortCopy}</div>
+              </a>
+            `
+              )
+              .join('')}
+          </div>
         </div>
       </div>
 
-      <!-- Hero Token 100rb -->
-      <div class="p-4 rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 border border-amber-400/35">
-        <div class="text-xs font-semibold text-slate-300">Token Rp 100.000 (bersih Rp 90rb) habis dalam:</div>
-        <div class="text-4xl sm:text-5xl font-extrabold text-yellow-300 mt-1">
-          ${v.token100kDays >= 999 ? '∞' : v.token100kDays.toFixed(1).replace('.', ',')} <span class="text-xl text-amber-200">Hari</span>
-        </div>
-        <div class="mt-2 grid grid-cols-3 gap-2 pt-2 border-t border-slate-700/80 text-center">
-          <div>
-            <div class="text-[10px] text-slate-400">Harian</div>
-            <div class="font-mono text-xs font-bold text-slate-100">${v.dailyKwh.toFixed(2)} kWh</div>
-          </div>
-          <div>
-            <div class="text-[10px] text-slate-400">Bulanan</div>
-            <div class="font-mono text-xs font-bold text-amber-300">${formatRp(v.monthlyCostRp)}</div>
-          </div>
-          <div>
-            <div class="text-[10px] text-slate-400">Beban Aktif</div>
-            <div class="font-mono text-xs font-bold text-cyan-300">${v.totalActiveWatt} W</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Tersangka Utama Boncos -->
+      <!-- Overlay Blur Unlock 1-Klik (hanya saat belum unlocked) -->
       ${
-        v.topCulprit
-          ? `
-        <div class="p-3.5 rounded-2xl bg-red-950/40 border border-red-500/40">
-          <div class="text-[11px] font-extrabold text-red-300 uppercase">🚨 Tersangka Utama Boncos (${v.topCulprit.percent}%)</div>
-          <div class="text-base font-extrabold text-white mt-0.5">${v.topCulprit.def.icon} ${v.topCulprit.def.name}</div>
-          <div class="text-xs text-slate-300 mt-0.5">${v.topCulprit.watt}W × ${v.topCulprit.hours} jam/hari = ${v.topCulprit.dailyKwh.toFixed(2)} kWh/hari</div>
-          <p class="text-xs italic text-amber-200 mt-1.5">"${v.topCulprit.def.roastLine}"</p>
+        unlocked
+          ? ''
+          : `
+        <div id="blur-unlock-overlay" class="absolute inset-0 z-10 flex items-center justify-center p-4 bg-slate-950/45">
+          <div class="relative w-full max-w-sm rounded-3xl bg-slate-900/98 border-2 border-orange-500/60 shadow-2xl p-5 text-center space-y-3.5">
+            <button id="close-verdict-locked" class="absolute top-3 right-3 w-7 h-7 rounded-full bg-slate-800 text-slate-400 text-xs font-bold">✕</button>
+            <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-orange-500/20 border border-orange-400/40 text-2xl mx-auto">⚡</div>
+            <div class="text-lg font-extrabold text-white leading-tight">Hasil Vonis Listrikmu Siap!</div>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              Cek promo hemat listrik 12.12 sebentar buat langsung buka rincian bocornya.
+            </p>
+            <a id="btn-unlock-promo" href="${smartPlugSlot.url}" data-umami-event="shopee_click_native" target="_blank" rel="noopener noreferrer" class="block w-full py-3.5 px-4 rounded-2xl bg-[#EE4D2D] hover:bg-[#ff5d3d] text-white font-extrabold text-sm shadow-xl shadow-orange-600/30 active:scale-[0.98] transition">
+              Buka Promo 12.12 & Lihat Hasil
+            </a>
+          </div>
         </div>
       `
-          : ''
       }
-
-      <!-- Tombol Simpan PNG (Bersih tanpa blok affiliate) -->
-      <button id="btn-save-png" class="w-full py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm shadow-lg transition">
-        📸 Simpan Kartu Vonis (PNG) — Siap Share!
-      </button>
-
-      <!-- Kotak Organik Rekomendasi Produk (di luar PNG) -->
-      <div class="pt-3 border-t border-slate-800 space-y-2">
-        <div class="text-xs font-extrabold text-slate-200">💡 Solusi Biar Token Ga Cepet Boncos</div>
-        <div class="space-y-2">
-          ${AFFILIATE_CONFIG.RECOMMENDATIONS.map(
-            (prod) => `
-            <a href="${prod.url}" data-shopee-prod="${prod.title}" data-umami-event="shopee_click_native" target="_blank" rel="noopener noreferrer" class="shopee-rec-link block p-3 rounded-2xl bg-slate-800/70 hover:bg-slate-800 border border-slate-700/80 transition">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300">${prod.badge}</span>
-              </div>
-              <div class="text-xs font-bold text-slate-100 mt-1">${prod.title}</div>
-              <div class="text-[11px] text-slate-400 mt-0.5">${prod.subtitle}</div>
-            </a>
-          `
-          ).join('')}
-        </div>
-      </div>
     </div>
   `;
 
-  document.getElementById('close-verdict')?.addEventListener('click', () => {
+  const closeFn = () => {
     verdictOpen = false;
     modal.classList.add('hidden');
+  };
+  document.getElementById('close-verdict')?.addEventListener('click', closeFn);
+  document.getElementById('close-verdict-locked')?.addEventListener('click', closeFn);
+
+  document.getElementById('btn-unlock-promo')?.addEventListener('click', () => {
+    // 1. Fire tracking Umami v2 secara sinkron
+    trackShopeeClick(smartPlugSlot.title, 'quiz');
+
+    // 2. Auto-unlock setelah 1500ms ATAU saat user kembali ke tab (visibilitychange)
+    let done = false;
+    const finishUnlock = () => {
+      if (done) return;
+      done = true;
+      document.removeEventListener('visibilitychange', onVis);
+      markVonisUnlocked();
+      if (verdictOpen) {
+        renderVerdictModal();
+      }
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        finishUnlock();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.setTimeout(finishUnlock, 1500);
   });
+
   document.getElementById('btn-save-png')?.addEventListener('click', () => {
     downloadVerdictPng(v, state.acType);
     showToast('📸 Kartu Vonis PNG berhasil diunduh!', 'ok');
@@ -874,68 +988,9 @@ function renderVerdictModal() {
 }
 
 function renderQuizModal() {
+  // Digantikan oleh Blur Vonis + 1-Klik Unlock di renderVerdictModal()
   const modal = document.getElementById('quiz-modal');
-  if (!modal) return;
-  if (!state.quizModalOpen) {
-    modal.classList.add('hidden');
-    return;
-  }
-
-  const q = AFFILIATE_CONFIG.QUIZ;
-  modal.classList.remove('hidden');
-  trackFunnelStep('funnel_3_quiz_open');
-  modal.innerHTML = `
-    <div class="w-full max-w-md rounded-3xl bg-slate-900 border border-amber-400/40 shadow-2xl p-5 space-y-3.5">
-      <div class="flex items-start justify-between">
-        <div class="text-base font-extrabold text-white">Produk apakah ini?</div>
-        <button id="close-quiz" class="w-7 h-7 rounded-full bg-slate-800 text-slate-400 text-xs font-bold">✕</button>
-      </div>
-      <a id="quiz-sponsor-link" href="${q.sponsorUrl}" data-umami-event="shopee_click_native" target="_blank" rel="noopener noreferrer" class="block w-full text-center py-3 px-4 rounded-2xl bg-orange-500 hover:bg-orange-400 text-white font-extrabold text-sm shadow-lg transition">
-        Cek Produk
-      </a>
-      <div class="space-y-2 pt-1">
-        <div class="text-xs font-bold text-slate-300">Pilih salah satu:</div>
-        ${q.options
-          .map(
-            (opt) => `
-          <button data-opt="${opt.id}" class="quiz-opt-btn w-full text-left py-3 px-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-semibold text-slate-100 transition">
-            ${opt.label}
-          </button>
-        `
-          )
-          .join('')}
-      </div>
-    </div>
-  `;
-
-  document.getElementById('quiz-sponsor-link')?.addEventListener('click', () => {
-    trackShopeeClick('Smart Plug Wi-Fi Timer 16A', 'quiz');
-  });
-
-  document.getElementById('close-quiz')?.addEventListener('click', () => {
-    state.quizModalOpen = false;
-    savePersistedState(state);
-    modal.classList.add('hidden');
-  });
-
-  modal.querySelectorAll<HTMLButtonElement>('.quiz-opt-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (btn.dataset.opt === q.correctId) {
-        state.quizUnlocked = true;
-        state.quizModalOpen = false;
-        savePersistedState(state);
-        soundEngine.playAcBeep(true);
-        modal.classList.add('hidden');
-        verdictOpen = true;
-        renderVerdictModal();
-        showToast('🎉 Benar! Hitungan unlimited sekarang kebuka terus!', 'ok');
-      } else {
-        soundEngine.playKeypadBeep('error');
-        btn.classList.add('border-red-500', 'bg-red-950/60');
-        showToast('Hehe belum tepat bro, coba pilihan yang paling masuk akal!', 'warn');
-      }
-    });
-  });
+  if (modal) modal.classList.add('hidden');
 }
 
 function renderProjectedPins(pins: PinScreenPos[]) {
@@ -1053,10 +1108,53 @@ function bindHudEvents() {
     updateDrawerDom();
   });
 
+  document.querySelectorAll<HTMLButtonElement>('.quick-preset-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const qid = btn.dataset.qpreset!;
+      const preset = QUICK_PRESETS.find((p) => p.id === qid);
+      if (!preset) return;
+      activeQuickPreset = qid;
+
+      // Update status nyala/mati 18 alat + VA di scene 3D
+      for (const def of APPLIANCES) {
+        state.appliances[def.id] = {
+          ...state.appliances[def.id],
+          on: preset.onIds.includes(def.id),
+        };
+      }
+      state.va = preset.va;
+      state.mcbTripped = false;
+      soundEngine.playAcBeep(true);
+      trackFunnelStep('funnel_2_toggle_alat');
+      persistAndSync();
+
+      // Update tampilan pill aktif & pulse tombol Hitung/Vonis agar user langsung diarahkan klik
+      document.querySelectorAll<HTMLButtonElement>('.quick-preset-btn').forEach((b) => {
+        const isAct = b.dataset.qpreset === qid;
+        b.className = `quick-preset-btn flex-1 py-1.5 px-2 rounded-full text-[11px] font-bold border backdrop-blur-md transition truncate ${
+          isAct
+            ? 'bg-cyan-400 text-slate-950 border-cyan-300 shadow-lg'
+            : 'bg-slate-900/90 text-slate-200 border-slate-700/90 hover:border-amber-400/70'
+        }`;
+      });
+      const calcBtn = document.getElementById('btn-calc-verdict');
+      if (calcBtn) {
+        calcBtn.classList.add('animate-cta-pulse');
+      }
+      showToast(`${preset.icon} Preset "${preset.label}" aktif! Klik "Hitung / Lihat Vonis" sekarang.`, 'ok');
+    });
+  });
+
   document.getElementById('btn-calc-verdict')?.addEventListener('click', handleCalculateClick);
 
   document.getElementById('btn-reset-test')?.addEventListener('click', () => {
     soundEngine.stopPulseAlarm();
+    try {
+      sessionStorage.removeItem(SESSION_UNLOCK_KEY);
+    } catch {
+      // ignore
+    }
+    activeQuickPreset = null;
     state = clearPersistedState();
     keypadBuffer = '';
     persistAndSync();
