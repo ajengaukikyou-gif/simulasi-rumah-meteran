@@ -837,7 +837,6 @@ function renderVerdictModal() {
             <a href="${prod.url}" data-shopee-prod="${prod.id}" target="_blank" rel="noopener noreferrer" class="shopee-rec-link block p-3 rounded-2xl bg-slate-800/70 hover:bg-slate-800 border border-slate-700/80 transition">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300">${prod.badge}</span>
-                <span class="text-[11px] font-semibold text-emerald-300">${prod.priceHint} →</span>
               </div>
               <div class="text-xs font-bold text-slate-100 mt-1">${prod.title}</div>
               <div class="text-[11px] text-slate-400 mt-0.5">${prod.subtitle}</div>
@@ -881,7 +880,7 @@ function renderQuizModal() {
         <button id="close-quiz" class="w-7 h-7 rounded-full bg-slate-800 text-slate-400 text-xs font-bold">✕</button>
       </div>
       <a id="quiz-sponsor-link" href="${q.sponsorUrl}" target="_blank" rel="noopener noreferrer" class="block w-full text-center py-3 px-4 rounded-2xl bg-orange-500 hover:bg-orange-400 text-white font-extrabold text-sm shadow-lg transition">
-        Cek Produk ↗
+        Cek Produk
       </a>
       <div class="space-y-2 pt-1">
         <div class="text-xs font-bold text-slate-300">Pilih salah satu:</div>
