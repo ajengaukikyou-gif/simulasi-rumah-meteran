@@ -17,10 +17,27 @@ export type FunnelEventName =
   | 'funnel_4_vonis_open';
 
 const sentFunnelEvents = new Set<FunnelEventName>();
+const pendingQueue: Array<{ name: string; data?: Record<string, string | number | boolean> }> = [];
+
+function sendUmamiEvent(name: string, data?: Record<string, string | number | boolean>): void {
+  if (window.umami && typeof window.umami.track === 'function') {
+    window.umami.track(name, data);
+  } else {
+    pendingQueue.push({ name, data });
+  }
+}
+
+function flushPendingEvents(): void {
+  if (!window.umami || typeof window.umami.track !== 'function') return;
+  while (pendingQueue.length > 0) {
+    const ev = pendingQueue.shift()!;
+    window.umami.track(ev.name, ev.data);
+  }
+}
 
 /**
  * Injeksi script Umami v2 secara aman memakai VITE_UMAMI_WEBSITE_ID.
- * Aman jika env kosong (tidak memuat script / tidak error).
+ * Otomatis mengirim ulang event yang sempat masuk antrean sebelum script Umami selesai load.
  */
 export function initUmamiTracker(): void {
   const websiteId = (import.meta.env.VITE_UMAMI_WEBSITE_ID || '').trim();
@@ -31,6 +48,9 @@ export function initUmamiTracker(): void {
   s.defer = true;
   s.src = 'https://cloud.umami.is/script.js';
   s.setAttribute('data-website-id', websiteId);
+  s.addEventListener('load', () => {
+    flushPendingEvents();
+  });
   document.head.appendChild(s);
 }
 
@@ -40,20 +60,19 @@ export function initUmamiTracker(): void {
  */
 export function trackShopeeClick(productName: string, source: 'verdict' | 'quiz'): void {
   const profile = ACTIVE_PROFILE;
-  const umami = window.umami;
 
   try {
     const alreadyCounted = localStorage.getItem(UNIQUE_STORAGE_KEY);
     if (!alreadyCounted) {
       localStorage.setItem(UNIQUE_STORAGE_KEY, '1');
-      umami?.track(`unique_click_${profile}`);
-      umami?.track('shopee_unique_person', { profile, source, productName });
+      sendUmamiEvent(`unique_click_${profile}`);
+      sendUmamiEvent('shopee_unique_person', { profile, source, productName });
     }
   } catch {
     // Fallback jika localStorage diblokir in-app webview tertentu
   }
 
-  umami?.track('shopee_total_click', { profile, source, productName });
+  sendUmamiEvent('shopee_total_click', { profile, source, productName });
 }
 
 /**
@@ -63,5 +82,5 @@ export function trackShopeeClick(productName: string, source: 'verdict' | 'quiz'
 export function trackFunnelStep(eventName: FunnelEventName): void {
   if (sentFunnelEvents.has(eventName)) return;
   sentFunnelEvents.add(eventName);
-  window.umami?.track(eventName, { profile: ACTIVE_PROFILE });
+  sendUmamiEvent(eventName, { profile: ACTIVE_PROFILE });
 }
