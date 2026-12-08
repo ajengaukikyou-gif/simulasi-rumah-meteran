@@ -1,0 +1,8 @@
+node_modules/
+dist/
+video_pipeline/
+previews/
+.env
+.env.*
+*.log
+.DS_Store

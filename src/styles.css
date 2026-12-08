@@ -1,0 +1,71 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    overscroll-behavior: none;
+    touch-action: manipulation;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes floatPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -85%) scale(0.86);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -120%) scale(1);
+  }
+  85% {
+    opacity: 1;
+    transform: translate(-50%, -132%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -148%) scale(0.95);
+  }
+}
+
+.animate-float-pill {
+  animation: floatPop 2.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes tapRipple {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.35);
+  }
+  70% {
+    opacity: 0.7;
+    transform: translate(-50%, -50%) scale(1.45);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.85);
+  }
+}
+
+.animate-tap-ripple {
+  animation: tapRipple 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Studio 9:16 vertical lock (?studio=1) */
+.studio-shell {
+  width: min(100vw, calc(100dvh * 9 / 16));
+  height: 100dvh;
+  margin: 0 auto;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.85);
+}
