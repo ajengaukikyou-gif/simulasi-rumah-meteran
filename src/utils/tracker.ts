@@ -10,8 +10,16 @@ declare global {
   }
 }
 
+export type FunnelEventName =
+  | 'funnel_1_3d_ready'
+  | 'funnel_2_toggle_alat'
+  | 'funnel_3_quiz_open'
+  | 'funnel_4_vonis_open';
+
+const sentFunnelEvents = new Set<FunnelEventName>();
+
 /**
- * Injeksi script Umami secara aman memakai VITE_UMAMI_WEBSITE_ID.
+ * Injeksi script Umami v2 secara aman memakai VITE_UMAMI_WEBSITE_ID.
  * Aman jika env kosong (tidak memuat script / tidak error).
  */
 export function initUmamiTracker(): void {
@@ -27,10 +35,10 @@ export function initUmamiTracker(): void {
 }
 
 /**
- * Tracker 1 orang = 1 klik unik (key localStorage `sim_uniq_shopee`)
- * + tetap kirim `shopee_total_click` untuk pembanding.
+ * Tracker 1 orang = 1 klik unik (key localStorage `sim_uniq_shopee`) via Umami v2 `window.umami?.track(...)`.
+ * Tetap kirim `shopee_total_click` di setiap klik.
  */
-export function trackShopeeClick(productId: string, source: 'verdict' | 'quiz'): void {
+export function trackShopeeClick(productName: string, source: 'verdict' | 'quiz'): void {
   const profile = ACTIVE_PROFILE;
   const umami = window.umami;
 
@@ -38,11 +46,22 @@ export function trackShopeeClick(productId: string, source: 'verdict' | 'quiz'):
     const alreadyCounted = localStorage.getItem(UNIQUE_STORAGE_KEY);
     if (!alreadyCounted) {
       localStorage.setItem(UNIQUE_STORAGE_KEY, '1');
-      umami?.track(`unique_click_${profile}`, { product: productId, source });
+      umami?.track(`unique_click_${profile}`);
+      umami?.track('shopee_unique_person', { profile, source, productName });
     }
   } catch {
     // Fallback jika localStorage diblokir in-app webview tertentu
   }
 
-  umami?.track('shopee_total_click', { profile, product: productId, source });
+  umami?.track('shopee_total_click', { profile, source, productName });
+}
+
+/**
+ * 4 Funnel Event Umami (maksimal 1x per sesi per event) agar durasi kunjungan akurat
+ * & kelihatan titik bocor funnel.
+ */
+export function trackFunnelStep(eventName: FunnelEventName): void {
+  if (sentFunnelEvents.has(eventName)) return;
+  sentFunnelEvents.add(eventName);
+  window.umami?.track(eventName, { profile: ACTIVE_PROFILE });
 }

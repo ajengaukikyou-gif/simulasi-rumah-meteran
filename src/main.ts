@@ -14,7 +14,7 @@ import {
   savePersistedState,
 } from './state/store';
 import { AFFILIATE_CONFIG, SITE_TITLE } from './config/affiliate';
-import { initUmamiTracker, trackShopeeClick } from './utils/tracker';
+import { initUmamiTracker, trackFunnelStep, trackShopeeClick } from './utils/tracker';
 import { soundEngine } from './audio/soundEngine';
 import { CameraPresetKey, HouseScene, PinScreenPos } from './scene/HouseScene';
 import { downloadVerdictPng } from './ui/verdictCardPng';
@@ -164,6 +164,7 @@ function checkOverloadAndTriggerJeglek() {
 function toggleAppliance(id: string, screenX?: number, screenY?: number) {
   const def = APPLIANCES.find((a) => a.id === id);
   if (!def) return;
+  trackFunnelStep('funnel_2_toggle_alat');
   const cur = state.appliances[id];
   const nextOn = !cur.on;
   state.appliances[id] = { ...cur, on: nextOn };
@@ -303,13 +304,8 @@ function handleKeypadPress(keyName: string) {
 
 function handleCalculateClick() {
   state.calcCount += 1;
-  // Klik #1 selalu gratis 100% tanpa halangan!
-  // Klik #2+ jika ENABLE_QUIZ_GATE aktif & belum unlock -> tampilkan modal kuis
-  if (
-    state.calcCount >= 2 &&
-    AFFILIATE_CONFIG.ENABLE_QUIZ_GATE &&
-    !state.quizUnlocked
-  ) {
+  // Kunci kuis aktif di klik #1 jika ENABLE_QUIZ_GATE === true & belum unlocked di localStorage
+  if (AFFILIATE_CONFIG.ENABLE_QUIZ_GATE && !state.quizUnlocked) {
     state.quizModalOpen = true;
     savePersistedState(state);
     renderQuizModal();
@@ -770,6 +766,7 @@ function renderVerdictModal() {
       : 'bg-emerald-400 text-slate-950';
 
   modal.classList.remove('hidden');
+  trackFunnelStep('funnel_4_vonis_open');
   modal.innerHTML = `
     <div class="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-3xl bg-slate-900 border border-slate-700 shadow-2xl p-4 sm:p-5 space-y-4">
       <div class="flex items-start justify-between gap-2">
@@ -834,7 +831,7 @@ function renderVerdictModal() {
         <div class="space-y-2">
           ${AFFILIATE_CONFIG.RECOMMENDATIONS.map(
             (prod) => `
-            <a href="${prod.url}" data-shopee-prod="${prod.id}" target="_blank" rel="noopener noreferrer" class="shopee-rec-link block p-3 rounded-2xl bg-slate-800/70 hover:bg-slate-800 border border-slate-700/80 transition">
+            <a href="${prod.url}" data-shopee-prod="${prod.title}" data-umami-event="shopee_click_native" target="_blank" rel="noopener noreferrer" class="shopee-rec-link block p-3 rounded-2xl bg-slate-800/70 hover:bg-slate-800 border border-slate-700/80 transition">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300">${prod.badge}</span>
               </div>
@@ -873,13 +870,14 @@ function renderQuizModal() {
 
   const q = AFFILIATE_CONFIG.QUIZ;
   modal.classList.remove('hidden');
+  trackFunnelStep('funnel_3_quiz_open');
   modal.innerHTML = `
     <div class="w-full max-w-md rounded-3xl bg-slate-900 border border-amber-400/40 shadow-2xl p-5 space-y-3.5">
       <div class="flex items-start justify-between">
         <div class="text-base font-extrabold text-white">Produk apakah ini?</div>
         <button id="close-quiz" class="w-7 h-7 rounded-full bg-slate-800 text-slate-400 text-xs font-bold">✕</button>
       </div>
-      <a id="quiz-sponsor-link" href="${q.sponsorUrl}" target="_blank" rel="noopener noreferrer" class="block w-full text-center py-3 px-4 rounded-2xl bg-orange-500 hover:bg-orange-400 text-white font-extrabold text-sm shadow-lg transition">
+      <a id="quiz-sponsor-link" href="${q.sponsorUrl}" data-umami-event="shopee_click_native" target="_blank" rel="noopener noreferrer" class="block w-full text-center py-3 px-4 rounded-2xl bg-orange-500 hover:bg-orange-400 text-white font-extrabold text-sm shadow-lg transition">
         Cek Produk
       </a>
       <div class="space-y-2 pt-1">
@@ -898,7 +896,7 @@ function renderQuizModal() {
   `;
 
   document.getElementById('quiz-sponsor-link')?.addEventListener('click', () => {
-    trackShopeeClick('smart-plug', 'quiz');
+    trackShopeeClick('Smart Plug Wi-Fi Timer 16A', 'quiz');
   });
 
   document.getElementById('close-quiz')?.addEventListener('click', () => {
@@ -1113,6 +1111,7 @@ sceneRef = new HouseScene(canvasWrap, {
   },
   onReady: (boundCount, totalTriangles) => {
     document.getElementById('loading-overlay')?.classList.add('hidden');
+    trackFunnelStep('funnel_1_3d_ready');
     persistAndSync();
     if (state.quizModalOpen && !isStudioMode) {
       renderQuizModal();
