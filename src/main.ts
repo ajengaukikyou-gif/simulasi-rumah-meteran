@@ -444,6 +444,9 @@ function buildMainHudHtml(): string {
             <div class="w-36 sm:w-44 h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1">
               <div id="hud-load-bar" class="h-full bg-emerald-400 transition-all duration-300" style="width:52%"></div>
             </div>
+            <button id="hud-token-teaser" class="mt-1 text-left text-[10px] font-extrabold text-yellow-300 hover:text-yellow-200 flex items-center gap-1">
+              🔥 Token 100rb: <span class="underline">??? Hari</span>
+            </button>
           </div>
           <span id="hud-status-badge" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">AMAN</span>
         </div>
@@ -501,8 +504,11 @@ function buildMainHudHtml(): string {
         </div>
       </div>
 
-      <!-- Primary Sticky Bottom Bar + 3 Preset Cepat (Langsung Terlihat di Mobile) -->
-      <div class="pointer-events-auto w-full max-w-2xl mx-auto px-2.5 pt-2 pb-2.5 sm:p-3 bg-gradient-to-t from-slate-950 via-slate-950/92 to-transparent">
+      <!-- Primary Sticky Bottom Bar + 3 Preset Cepat (1-Tap Langsung Keluar Hasil) -->
+      <div class="pointer-events-auto w-full max-w-2xl mx-auto px-2.5 pt-1.5 pb-2.5 sm:p-3 bg-gradient-to-t from-slate-950 via-slate-950/94 to-transparent">
+        <div class="text-center text-[10px] font-bold text-slate-300 mb-1">
+          ⚡ Pilih kondisi rumahmu (langsung keluar hasil):
+        </div>
         <div id="quick-preset-bar" class="mb-2 flex items-center justify-center gap-1.5">
           ${QUICK_PRESETS.map(
             (qp) => `
@@ -584,6 +590,17 @@ function updateHudDom() {
 
   const wattEl = document.getElementById('hud-watt');
   if (wattEl) wattEl.textContent = `${totalWatt.toLocaleString('id-ID')} W`;
+
+  const teaserEl = document.getElementById('hud-token-teaser');
+  if (teaserEl) {
+    if (isVonisUnlocked()) {
+      const v = calculateVerdict(state.va, state.acType, state.appliances);
+      const dStr = v.token100kDays >= 999 ? '∞' : v.token100kDays.toFixed(1).replace('.', ',');
+      teaserEl.innerHTML = `⚡ Token 100rb: <span class="text-emerald-300">${dStr} Hari</span>`;
+    } else {
+      teaserEl.innerHTML = `🔥 Token 100rb: <span class="underline">??? Hari</span>`;
+    }
+  }
 
   const stWatt = document.getElementById('studio-watt');
   if (stWatt) {
@@ -922,25 +939,34 @@ function renderVerdictModal() {
         </div>
       </div>
 
-      <!-- Overlay Blur Unlock 1-Klik (hanya saat belum unlocked) -->
+      <!-- Overlay Blur Unlock 1-Klik — Teaser Rasa Rugi (Loss Aversion) + Delay Close 2.5s -->
       ${
         unlocked
           ? ''
-          : `
-        <div id="blur-unlock-overlay" class="absolute inset-0 z-10 flex items-center justify-center p-4 bg-slate-950/45">
-          <div class="relative w-full max-w-sm rounded-3xl bg-slate-900/98 border-2 border-orange-500/60 shadow-2xl p-5 text-center space-y-3.5">
-            <button id="close-verdict-locked" class="absolute top-3 right-3 w-7 h-7 rounded-full bg-slate-800 text-slate-400 text-xs font-bold">✕</button>
-            <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-orange-500/20 border border-orange-400/40 text-2xl mx-auto">⚡</div>
-            <div class="text-lg font-extrabold text-white leading-tight">Hasil Vonis Listrikmu Siap!</div>
+          : (() => {
+              const culpritPct = v.topCulprit ? v.topCulprit.percent : 40;
+              const headline =
+                v.token100kDays < 7
+                  ? '⚠️ Token 100rb-mu Nggak Nyampe Seminggu!'
+                  : '⚠️ Token 100rb-mu Bocor di Sini!';
+              return `
+        <div id="blur-unlock-overlay" class="absolute inset-0 z-10 flex items-center justify-center p-4 bg-slate-950/50">
+          <div class="relative w-full max-w-sm rounded-3xl bg-slate-900/98 border-2 border-orange-500/70 shadow-2xl p-5 text-center space-y-3.5">
+            <button id="close-verdict-locked" class="absolute top-3 right-3 w-7 h-7 rounded-full bg-slate-800/80 text-slate-400 text-xs font-bold opacity-0 pointer-events-none transition-opacity duration-300">✕</button>
+            <div class="inline-block px-3 py-1 rounded-full bg-red-600/25 border border-red-400/60 text-[11px] font-extrabold text-red-200">
+              🚨 1 barang menyedot ${culpritPct}% saldo tokenmu${v.statusBadge === 'AUTO JEGLEK' ? ' • Bikin Jeglek!' : '!'}
+            </div>
+            <div class="text-lg font-extrabold text-white leading-snug">${headline}</div>
             <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Cek promo hemat listrik 12.12 sebentar buat langsung buka rincian bocornya.
+              Buka halaman sponsor 1 detik untuk langsung melihat <strong class="text-amber-300">nama barang boros & sisa harimu</strong> (100% gratis).
             </p>
-            <a id="btn-unlock-promo" href="${smartPlugSlot.url}" data-umami-event="shopee_click_native" target="_blank" rel="noopener noreferrer" class="block w-full py-3.5 px-4 rounded-2xl bg-[#EE4D2D] hover:bg-[#ff5d3d] text-white font-extrabold text-sm shadow-xl shadow-orange-600/30 active:scale-[0.98] transition">
-              Buka Promo 12.12 & Lihat Hasil
+            <a id="btn-unlock-promo" href="${smartPlugSlot.url}" data-umami-event="shopee_click_native" target="_blank" rel="noopener noreferrer" class="block w-full py-3.5 px-4 rounded-2xl bg-[#EE4D2D] hover:bg-[#ff5d3d] text-white font-extrabold text-sm shadow-xl shadow-orange-600/35 active:scale-[0.98] transition">
+              🔓 Buka Hasil Vonis Sekarang
             </a>
           </div>
         </div>
-      `
+      `;
+            })()
       }
     </div>
   `;
@@ -950,7 +976,14 @@ function renderVerdictModal() {
     modal.classList.add('hidden');
   };
   document.getElementById('close-verdict')?.addEventListener('click', closeFn);
-  document.getElementById('close-verdict-locked')?.addEventListener('click', closeFn);
+  const lockedCloseBtn = document.getElementById('close-verdict-locked');
+  if (lockedCloseBtn) {
+    lockedCloseBtn.addEventListener('click', closeFn);
+    // Tunda munculnya tombol X 2.5 detik agar user sempat baca 1 kalimat (anti refleks tutup!)
+    window.setTimeout(() => {
+      lockedCloseBtn.classList.remove('opacity-0', 'pointer-events-none');
+    }, 2500);
+  }
 
   document.getElementById('btn-unlock-promo')?.addEventListener('click', () => {
     // 1. Fire tracking Umami v2 secara sinkron
@@ -963,6 +996,7 @@ function renderVerdictModal() {
       done = true;
       document.removeEventListener('visibilitychange', onVis);
       markVonisUnlocked();
+      updateHudDom();
       if (verdictOpen) {
         renderVerdictModal();
       }
@@ -1108,6 +1142,9 @@ function bindHudEvents() {
     updateDrawerDom();
   });
 
+  document.getElementById('hud-token-teaser')?.addEventListener('click', handleCalculateClick);
+
+  let presetAutoOpenTimer: number | null = null;
   document.querySelectorAll<HTMLButtonElement>('.quick-preset-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const qid = btn.dataset.qpreset!;
@@ -1128,7 +1165,7 @@ function bindHudEvents() {
       trackFunnelStep('funnel_2_toggle_alat');
       persistAndSync();
 
-      // Update tampilan pill aktif & pulse tombol Hitung/Vonis agar user langsung diarahkan klik
+      // Update tampilan pill aktif
       document.querySelectorAll<HTMLButtonElement>('.quick-preset-btn').forEach((b) => {
         const isAct = b.dataset.qpreset === qid;
         b.className = `quick-preset-btn flex-1 py-1.5 px-2 rounded-full text-[11px] font-bold border backdrop-blur-md transition truncate ${
@@ -1137,11 +1174,16 @@ function bindHudEvents() {
             : 'bg-slate-900/90 text-slate-200 border-slate-700/90 hover:border-amber-400/70'
         }`;
       });
-      const calcBtn = document.getElementById('btn-calc-verdict');
-      if (calcBtn) {
-        calcBtn.classList.add('animate-cta-pulse');
-      }
-      showToast(`${preset.icon} Preset "${preset.label}" aktif! Klik "Hitung / Lihat Vonis" sekarang.`, 'ok');
+
+      // 1-Tap Auto-Vonis: beri 850ms buat lihat rumah 3D menyala & Watt loncat -> OTOMATIS buka Blur Vonis!
+      showToast(`${preset.icon} ${preset.label} aktif! Menghitung boros tokenmu...`, 'ok');
+      if (presetAutoOpenTimer !== null) window.clearTimeout(presetAutoOpenTimer);
+      presetAutoOpenTimer = window.setTimeout(() => {
+        presetAutoOpenTimer = null;
+        if (!verdictOpen) {
+          handleCalculateClick();
+        }
+      }, 850);
     });
   });
 
