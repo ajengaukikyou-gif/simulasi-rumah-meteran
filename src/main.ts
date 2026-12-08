@@ -304,6 +304,8 @@ function handleKeypadPress(keyName: string) {
 
 function handleCalculateClick() {
   state.calcCount += 1;
+  document.getElementById('cta-hint-bar')?.remove();
+  document.getElementById('btn-calc-verdict')?.classList.remove('animate-cta-pulse');
   // Kunci kuis aktif di klik #1 jika ENABLE_QUIZ_GATE === true & belum unlocked di localStorage
   if (AFFILIATE_CONFIG.ENABLE_QUIZ_GATE && !state.quizUnlocked) {
     state.quizModalOpen = true;
@@ -466,11 +468,22 @@ function buildMainHudHtml(): string {
 
       <!-- Primary Sticky Bottom Bar -->
       <div class="pointer-events-auto w-full max-w-2xl mx-auto p-2.5 sm:p-3 bg-gradient-to-t from-slate-950 via-slate-950/90 to-transparent">
+        ${
+          state.quizUnlocked
+            ? ''
+            : `<div id="cta-hint-bar" class="mb-2 flex justify-center">
+                <span class="px-3 py-1 rounded-full bg-slate-900/90 border border-amber-400/50 text-[11px] font-bold text-amber-200 shadow-lg backdrop-blur-md">
+                  👆 Tap barang di rumah, lalu cek tokenmu di bawah
+                </span>
+              </div>`
+        }
         <div class="flex items-center gap-2">
           <button id="btn-open-drawer" class="shrink-0 px-3.5 py-3 rounded-2xl bg-slate-900/95 border border-slate-700 text-slate-100 text-xs sm:text-sm font-bold shadow-xl hover:border-slate-500 transition">
             🎛️ Atur Alat & Mode
           </button>
-          <button id="btn-calc-verdict" class="flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-xl shadow-amber-500/20 active:scale-[0.98] transition">
+          <button id="btn-calc-verdict" class="flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-xl active:scale-[0.98] transition ${
+            state.quizUnlocked ? '' : 'animate-cta-pulse'
+          }">
             ⚡ Hitung Boros Token Rp 100.000
           </button>
         </div>

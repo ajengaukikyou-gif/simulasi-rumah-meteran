@@ -60,6 +60,21 @@
   animation: tapRipple 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes ctaGlowPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.55), 0 10px 25px -5px rgba(251, 191, 36, 0.35);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(251, 191, 36, 0), 0 12px 30px -4px rgba(251, 191, 36, 0.55);
+    transform: scale(1.015);
+  }
+}
+
+.animate-cta-pulse {
+  animation: ctaGlowPulse 2.1s ease-in-out infinite;
+}
+
 /* Studio 9:16 vertical lock (?studio=1) */
 .studio-shell {
   width: min(100vw, calc(100dvh * 9 / 16));
